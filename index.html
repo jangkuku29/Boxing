@@ -48,6 +48,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
 #clock span{font-size:13px;white-space:nowrap}
 #tools{position:absolute;top:92px;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto}
 #tools button{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:#06262db0}
+#eco[aria-pressed=true]{background:var(--hot)}#eco[aria-pressed=true] svg{stroke:#1a0d12}
 #tools svg{width:22px;height:22px;fill:none;stroke:var(--cream);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #ping{position:absolute;top:140px;left:50%;transform:translateX(-50%);font-size:13px;white-space:nowrap;text-shadow:0 1px 3px #000a}
 #say{position:absolute;left:0;right:0;top:27%;text-align:center;font-size:clamp(46px,15vw,96px);color:var(--cream);-webkit-text-stroke:10px #1a0d12;paint-order:stroke fill;opacity:0}
@@ -80,6 +81,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
   </div>
   <div id="tools">
     <button id="snd" aria-label="소리 켜고 끄기"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path id="wav" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button>
+    <button id="eco" aria-label="절전 켜고 끄기" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 8h15v8H3zM21 11v2"/><path d="M11.5 9.5l-2 2.7h3l-2 2.7"/></svg></button>
     <button id="quit" aria-label="경기 나가기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <div id="ping"></div>
@@ -133,7 +135,7 @@ input{font:700 18px "IBM Plex Sans KR",sans-serif;color:var(--cream);background:
       <button class="go" id="b-host">방 만들기 <small>코드가 나와요</small></button>
       <button class="go b" id="b-join">코드로 입장 <small>친구 방에 들어가기</small></button>
       <button class="go c" id="b-ai">AI와 대전 <small>혼자 하는 일반 게임</small></button>
-      <button class="txt" id="b-how">조작법 보기</button>
+      <div class="row"><button class="txt" id="b-how">조작법 보기</button><button class="txt" id="b-eco" style="text-align:right" aria-pressed="false">절전 켜기</button></div>
     </section>
     <section id="s-host" hidden>
       <h2>친구에게 알려줄 코드</h2>
@@ -500,16 +502,16 @@ let gotHits=0,gotCtr=0;
 THREE.ColorManagement.legacyMode=false;
 const V3=THREE.Vector3,cv=$('view');
 const gl=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});
-let dpr=Math.min(devicePixelRatio||1,2);gl.setPixelRatio(dpr);gl.outputEncoding=THREE.sRGBEncoding;gl.shadowMap.enabled=true;gl.shadowMap.type=THREE.PCFSoftShadowMap;
+let ECO=false;try{ECO=localStorage.getItem('box-eco')==='1'}catch(e){}
+const sharp=()=>Math.min(devicePixelRatio||1,ECO?1.15:1.5);let dpr=sharp();gl.setPixelRatio(dpr);gl.outputEncoding=THREE.sRGBEncoding;gl.shadowMap.enabled=true;gl.shadowMap.type=THREE.PCFShadowMap;gl.shadowMap.autoUpdate=false;
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(54,1,.1,60);
 scene.background=new THREE.Color('#061f25');scene.fog=new THREE.Fog('#061f25',6,17);
-scene.add(new THREE.HemisphereLight('#dfe9ee','#6a5444',.62));
+scene.add(new THREE.HemisphereLight('#e6e9e8','#7d6552',.76));
 // 위에서 비추는 링 조명 + 뒤쪽 푸른 테두리 빛
-const key=new THREE.DirectionalLight('#fff0dc',1.95);key.position.set(3.1,4.4,1.1);key.castShadow=true;key.shadow.mapSize.set(2048,2048);
+const key=new THREE.DirectionalLight('#fff0dc',1.95);key.position.set(3.1,4.4,1.1);key.castShadow=true;key.shadow.mapSize.set(1024,1024);
 Object.assign(key.shadow.camera,{left:-1.9,right:1.9,top:1.9,bottom:-1.9,near:1,far:9});key.shadow.bias=-.0007;key.shadow.normalBias=.008;scene.add(key);
 const back=new THREE.DirectionalLight('#8fc8ff',1.35);back.position.set(-2.6,2.2,-2.4);scene.add(back);
-const fill=new THREE.DirectionalLight('#ffd9b8',.42);fill.position.set(.4,1.4,4);scene.add(fill);
-const toon=c=>new THREE.MeshStandardMaterial({color:c,roughness:.6}),flat=(c,o)=>new THREE.MeshBasicMaterial({color:c,...o});
+const toon=c=>new THREE.MeshLambertMaterial({color:c}),flat=(c,o)=>new THREE.MeshBasicMaterial({color:c,...o});
 const BALL=new THREE.SphereGeometry(1,22,16);
 
 // 링 바닥
@@ -531,7 +533,7 @@ box(7.3,.9,.12,'#5c0f1a',0,-.46,-3.6);box(.12,.9,7.3,'#5c0f1a',-3.6,-.46,0);
 for(const[x,z,c]of[[-3.15,-3.15,'#f7eedb'],[3.15,-3.15,'#2456e6'],[-3.15,3.15,'#d7263d']]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,1.6,10),toon('#33525a'));p.position.set(x,.75,z);scene.add(p);
   for(const y of[1.3,.95,.6]){const b=new THREE.Mesh(new THREE.BoxGeometry(.24,.24,.24),toon(c));b.position.set(x*.97,y,z*.97);b.rotation.y=.78;scene.add(b)}}
 // 관중
-const crowd=[],hg=new THREE.SphereGeometry(.17,9,7),bg=new THREE.SphereGeometry(.33,9,7);bg.scale(1,1.15,.7);
+const crowd=[],hg=new THREE.SphereGeometry(.17,8,5),bg=new THREE.SphereGeometry(.33,8,5);bg.scale(1,1.15,.7);
 {const m=new THREE.Matrix4(),tone=['#05191e','#08282f','#0a333a','#061f25','#0e4048'];
 for(let r=0;r<7;r++){const n=34+r*3,rad=5.1+r*.95,g=new THREE.Group(),H=new THREE.InstancedMesh(hg,flat('#fff'),n),B=new THREE.InstancedMesh(bg,flat('#fff'),n);
   for(let i=0;i<n;i++){const a=Math.PI*(.93+1.14*(i+(r%2)*.5+rnd(-.2,.2))/n)-.02,x=Math.cos(a)*rad,z=Math.sin(a)*rad,y=.05+r*.52+rnd(-.06,.06);
@@ -539,7 +541,7 @@ for(let r=0;r<7;r++){const n=34+r*3,rad=5.1+r*.95,g=new THREE.Group(),H=new THRE
     const c=new THREE.Color(tone[(i*7+r*3)%5]).lerp(new THREE.Color('#061f25'),r*.10);B.setColorAt(i,c);H.setColorAt(i,c.clone().offsetHSL(0,0,.05))}
   H.frustumCulled=B.frustumCulled=false;g.add(H,B);g.userData.p=r*1.7;scene.add(g);crowd.push(g)}}
 // 조명 빛줄기
-for(const[x,z,s]of[[-1.9,-4.4,.05],[-4.6,-1.4,.04],[.9,-5.2,.04]]){const c=new THREE.Mesh(new THREE.ConeGeometry(1.3,6.4,48,1,true),flat('#fff2cf',{transparent:true,opacity:s,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,fog:false}));c.position.set(x,3.2,z);scene.add(c);
+for(const[x,z,s]of[[-1.9,-4.4,.08],[-4.6,-1.4,.07]]){const c=new THREE.Mesh(new THREE.ConeGeometry(1.3,6.4,48,1,true),flat('#fff2cf',{transparent:true,opacity:s,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));c.position.set(x,3.2,z);scene.add(c);
   const l=new THREE.Mesh(BALL,flat('#fff8e4',{fog:false}));l.scale.setScalar(.16);l.position.set(x,6.3,z);scene.add(l)}
 // 관중석 플래시
 const fl=[];for(let i=0;i<9;i++){const s=new THREE.Mesh(BALL,flat('#ffffff',{fog:false,transparent:true}));s.scale.setScalar(.07);s.visible=false;scene.add(s);fl.push(s)}
@@ -692,7 +694,7 @@ let hurt=0;
 /* ───────── 카메라 ───────── */
 const camP=new V3(3,2,3),camL=new V3(0,1,0),wantP=new V3,wantL=new V3;let W=0,H=0;
 const ink=$('ink'),ic=ink.getContext('2d');
-function size(){W=innerWidth;H=innerHeight;gl.setSize(W,H,false);cam.aspect=W/H;ink.width=W*dpr;ink.height=H*dpr;ic.setTransform(dpr,0,0,dpr,0,0)}
+function size(){W=innerWidth;H=innerHeight;gl.setSize(W,H,false);cam.aspect=W/H;ink.width=W;ink.height=H}
 addEventListener('resize',size);size();
 function shot(dt,real){
   const a=W/H,tall=a<.95,lob=!$('lobby').hidden,over=!$('over').hidden;cam.fov=tall?54:40;const v=Math.tan(cam.fov*Math.PI/360);
@@ -746,7 +748,8 @@ addEventListener('contextmenu',e=>{if(!$('hud').hidden)e.preventDefault()});
 const KEY={KeyJ:['jab','l'],KeyK:['jab','r'],KeyU:['hook','l'],KeyI:['hook','r'],KeyN:['upper','l'],KeyM:['upper','r']},MOVE={KeyA:'l',KeyD:'r',KeyW:'u',KeyS:'d',ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d'};
 addEventListener('keydown',e=>{if($('hud').hidden||e.repeat)return;if(KEY[e.code]){A.init();attack(...KEY[e.code])}else if(MOVE[e.code]){keyDir=MOVE[e.code];e.preventDefault()}});
 addEventListener('keyup',e=>{if(MOVE[e.code]===keyDir)keyDir=''});
-function drawInk(dt){ic.clearRect(0,0,W,H);ic.lineCap=ic.lineJoin='round';
+let inked=false;
+function drawInk(dt){if(!trail.length&&!inked)return;inked=trail.length>0;ic.clearRect(0,0,W,H);ic.lineCap=ic.lineJoin='round';
   for(let i=trail.length;i--;){const t=trail[i];if(t.up)t.a-=dt*4;if(t.a<=0){trail.splice(i,1);continue}
     const[a]=t.p;ic.globalAlpha=t.a*.85;ic.strokeStyle=ic.fillStyle=T<me.ctrUntil?'#ffd23f':'#f7eedb';
     if(t.p.length>3){ic.lineWidth=9;ic.beginPath();ic.moveTo(a[0],a[1]);for(const q of t.p)ic.lineTo(q[0],q[1]);ic.stroke()}
@@ -755,16 +758,17 @@ function drawInk(dt){ic.clearRect(0,0,W,H);ic.lineCap=ic.lineJoin='round';
 /* ───────── 화면 표시 ───────── */
 const bar=i=>{const e=$(i);return[...e.children].map(x=>x.style).concat(e.classList)};
 const B={mh:bar('mh'),ms:bar('ms'),oh:bar('oh'),os:bar('os')},memo={};
+const sx=(e,v)=>{v=`scaleX(${(v/100).toFixed(3)})`;if(e._v!==v){e._v=v;e.transform=v}},show_=(i,v)=>{v=v.toFixed(2);if(memo[i+'o']!==v){memo[i+'o']=v;$(i).style.opacity=v;$(i).style.display=+v?'':'none'}};
 const put=(i,v)=>{if(memo[i]!==v){memo[i]=v;$(i).textContent=v}};
 function hud(real,dt){
   for(const[f,h,s,t,c,n]of[[me,'mh','ms','mt','mc','mn'],[op,'oh','os','ot','oc','on']]){
-    B[h][0].transform=`scaleX(${f.lag/100})`;B[h][1].transform=`scaleX(${f.hp/100})`;B[h][2].toggle('low',f.hp<30);
-    B[s][0].transform=`scaleX(${f.cap/100})`;B[s][1].transform=`scaleX(${f.st/100})`;B[s][2].toggle('low',f.st<20);
+    sx(B[h][0],f.lag);sx(B[h][1],f.hp);B[h][2].toggle('low',f.hp<30);
+    sx(B[s][0],f.cap);sx(B[s][1],f.st);B[s][2].toggle('low',f.st<20);
     put(t,'체력 '+Math.round(f.st));put(c,'종합 '+Math.round(f.cap));put(n,f.name)}
   put('sec',String(Math.max(0,Math.ceil(G.ph==='intro'?R.round:G.t))));put('rnd',G.ph==='rest'?'휴식':G.r+'라운드');
   $('edge').className=T<me.ctrUntil&&G.ph==='fight'?'on':'';
-  hurt=Math.max(0,hurt-dt*2.4);$('hurt').style.opacity=hurt*.8;
-  const d=joy?joyDir:keyDir;stick.querySelectorAll('span').forEach(s=>s.classList.toggle('on',s.classList.contains(d||'-')));stick.firstChild.classList.toggle('off',T<me.cd);
+  hurt=Math.max(0,hurt-dt*2.4);show_('hurt',hurt*.8);
+  const d=joy?joyDir:keyDir;if(memo.dir!==d){memo.dir=d;stick.querySelectorAll('span').forEach(s=>s.classList.toggle('on',s.classList.contains(d||'-')))}stick.firstChild.classList.toggle('off',T<me.cd);
   const dn=me.mode==='down'&&!me.ko&&me.downs<3;$('rise').hidden=!dn;if(dn)$('rise').firstChild.style.transform=`scaleX(${Math.min(1,me.rise)})`;
   if(G.ph==='fight')put('sub',dn?'화면을 연타해서 일어나세요':me.mode==='clinch'&&me.held?'연타해서 떨어지세요':T<me.ctrUntil?'지금 때리면 카운터!':'');
   if(net){const q=real-lastHeard;put('ping',q>2500?'상대 연결을 기다리는 중':rtt?'연결 '+Math.round(rtt)+'ms':'');if(q>15000)lost()}else put('ping','');
@@ -773,20 +777,22 @@ function hud(real,dt){
 new MutationObserver(()=>memo.sub=$('sub').textContent).observe($('sub'),{childList:true});
 
 /* ───────── 메인 루프 ───────── */
-let prev=0,slowN=0,cnt=0;
+let prev=0,slowN=0,cnt=0,vdt=0,nth=0;
+// 싸울 때만 1초에 60번, 로비·대기·결과 화면과 절전에서는 30번 그림. 계산은 늘 60번이라 조작은 그대로
 function frame(real){
   requestAnimationFrame(frame);
-  const raw=real-prev;prev=real;let dt=clamp(raw,0,100);
-  if(raw>30&&raw<200&&++cnt>40){if(++slowN>50&&dpr>1.01){dpr=Math.max(1,dpr-.5);gl.setPixelRatio(dpr);size();slowN=0}}else if(slowN>0)slowN-=.5;
+  const raw=real-prev;if(raw<14)return;prev=real;let dt=clamp(raw,0,100);
+  if(raw>30&&raw<200&&++cnt>40){if(++slowN>45&&dpr>.9){dpr=Math.max(.85,dpr-.25);gl.setPixelRatio(dpr);size();slowN=0}}else if(slowN>0)slowN-=.5;
   if($('ask').hidden||mode==='net')for(let left=dt;left>0;left-=16){const s=Math.min(16,left);T+=s;if(mode!=='demo')steer(joy?joyDir:keyDir);upd(me,s/1000);upd(op,s/1000);referee(s/1000);if(role==='g'&&['fight','intro','rest'].includes(G.ph)&&me.mode!=='down'&&op.mode!=='down')G.t=Math.max(0,G.t-s/1000)}
   if(G.ph==='demo')for(const f of[me,op]){if(f.hp<35)f.hp=100;f.cap=100}
   sync(performance.now());
-  dt/=1000;ME.pose(me,dt);OP.pose(op,dt);
+  vdt+=dt;nth++;const busy=G.ph==='fight'&&$('ask').hidden;if((ECO||!busy)&&nth%2)return;
+  dt=Math.min(vdt,100)/1000;vdt=0;ME.pose(me,dt);OP.pose(op,dt);
   for(const s of stars)if(s.life>0){s.life-=dt;const u=s.life/s.max;s.scale.setScalar(s.size*(u>.7?1.15:.9+u*.2));s.visible=s.life>0}
   for(const d of drops)if(d.life>0){d.life-=dt;d.v.y-=7*dt;d.position.addScaledVector(d.v,dt);d.visible=d.life>0&&d.position.y>.01}
   if(!calm){crowd.forEach(g=>g.position.y=Math.abs(Math.sin(real*.0028+g.userData.p))*.05);
     fl.forEach(s=>{if(s.visible)s.visible=Math.random()<.6;else if(Math.random()<.012){const a=Math.PI*rnd(1.02,1.98),r=rnd(5,9);s.position.set(Math.cos(a)*r,.6+(r-5)*.55,Math.sin(a)*r);s.visible=true}})}
-  shot(dt,real);if(!$('hud').hidden)hud(real,dt);drawInk(dt);gl.render(scene,cam);
+  shot(dt,real);if(!$('hud').hidden)hud(real,dt);drawInk(dt);if(ECO||!busy||nth%4<2)gl.shadowMap.needsUpdate=true;gl.render(scene,cam);
 }
 
 /* ───────── 버튼 ───────── */
@@ -804,6 +810,8 @@ document.querySelectorAll('[data-ai]').forEach(b=>b.onclick=()=>{keepName();play
 $('quit').onclick=()=>$('ask').hidden=false;$('ask-n').onclick=()=>$('ask').hidden=true;$('ask-y').onclick=home;$('bye').onclick=home;
 $('again').onclick=()=>{if(mode==='ai')startMatch();else{me.rm=G.m;flush=true;$('again').disabled=true;$('again').textContent='상대를 기다려요'}};
 $('snd').onclick=()=>{A.init();A.on=!A.on;if(A.out)A.out.gain.value=A.on?.8:0;$('wav').style.opacity=A.on?1:0;$('snd').setAttribute('aria-pressed',A.on)};
+function eco(on){ECO=on;try{localStorage.setItem('box-eco',on?'1':'0')}catch(e){}dpr=sharp();gl.setPixelRatio(dpr);size();$('eco').setAttribute('aria-pressed',on);$('b-eco').setAttribute('aria-pressed',on);$('b-eco').textContent=on?'절전 끄기 (켜짐)':'절전 켜기'}
+$('eco').onclick=$('b-eco').onclick=()=>eco(!ECO);eco(ECO);
 addEventListener('pagehide',()=>net?.leave());
 
 me=mk({});op=mk({});home();requestAnimationFrame(frame);
